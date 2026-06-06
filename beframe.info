@@ -1,4 +1,4 @@
-This is beframe.info, produced by makeinfo version 7.2 from
+This is beframe.info, produced by makeinfo version 7.1.1 from
 beframe.texi.
 
 Copyright (C) 2023-2026 Free Software Foundation, Inc.
@@ -103,6 +103,7 @@ Indices
 * Function index::
 * Variable index::
 * Concept index::
+
 
 
 File: beframe.info,  Node: Overview,  Next: Assuming and unassuming buffers,  Prev: Top,  Up: Top
@@ -533,8 +534,8 @@ Author/maintainer
      Protesilaos.
 
 Contributions to code or the manual
-     Bruno Boal, Daniel Mendler, Edgar Vincent, Fritz Grabo, Stefan
-     Monnier, Tony Zorman, Vedang Manerikar.
+     Bruno Boal, Daniel Mendler, Daniel Russo, Edgar Vincent, Fritz
+     Grabo, Stefan Monnier, Tony Zorman, Vedang Manerikar.
 
 Ideas and/or user feedback
      Alexandre Rousseau, Derek Passen, Karan Ahlawat, Karthik
@@ -1101,34 +1102,34 @@ File: beframe.info,  Node: Concept index,  Prev: Variable index,  Up: Indices
 * Contributors:                          Acknowledgements.      (line 6)
 * Installation instructions:             Installation.          (line 6)
 
+
 
 Tag Table:
-Node: Top832
-Node: Overview3424
-Node: Assuming and unassuming buffers6325
-Node: Assuming buffers6882
-Node: Unassuming buffers9280
-Node: Features of beframe-mode10596
-Node: The Beframe keymap or transient user interface12371
-Node: Installation13536
-Node: GNU ELPA package13759
-Node: Manual installation14319
-Node: Sample configuration15090
-Node: Integration with Consult15789
-Node: Beframed buffers as a Consult buffer source16464
-Node: Beframed buffers as the complete Consult buffer list18310
-Node: Integration with Ibuffer19577
-Node: Acknowledgements20790
-Node: GNU Free Documentation License21339
-Node: Indices46479
-Node: Function index46653
-Node: Variable index48521
-Node: Concept index49566
+Node: Top834
+Node: Overview3427
+Node: Assuming and unassuming buffers6328
+Node: Assuming buffers6885
+Node: Unassuming buffers9283
+Node: Features of beframe-mode10599
+Node: The Beframe keymap or transient user interface12374
+Node: Installation13539
+Node: GNU ELPA package13762
+Node: Manual installation14322
+Node: Sample configuration15093
+Node: Integration with Consult15792
+Node: Beframed buffers as a Consult buffer source16467
+Node: Beframed buffers as the complete Consult buffer list18313
+Node: Integration with Ibuffer19580
+Node: Acknowledgements20793
+Node: GNU Free Documentation License21356
+Node: Indices46496
+Node: Function index46670
+Node: Variable index48538
+Node: Concept index49583
 
 End Tag Table
 
 
 Local Variables:
 coding: utf-8
-Info-documentlanguage: en
 End:
