@@ -139,10 +139,11 @@ automatically, use `customize-set-variable' or `setopt' (Emacs
 
 (defcustom beframe-kill-buffers-no-confirm nil
   "When non-nil, do not prompt for confirmation when killing buffers.
-This concerns the command `beframe-kill-buffers-matching-regexp'.
+This concerns the commands `beframe-kill-frame-buffers' and
+`beframe-kill-frame-buffers-matching-regexp'.
 
-If nil (the default), `beframe-kill-buffers-matching-regexp' asks for
-confirmation once and then proceeds to kill all the buffers it has found.
+If nil (the default), the aforementioned commands ask for confirmation
+once and then proceed to kill all the relevant buffers.
 
 Emacs may still prompt to confirm each action if the buffer is unsaved,
 has a running process, and the like."
@@ -167,16 +168,15 @@ has a running process, and the like."
      (string-prefix-p " " (buffer-name buffer)))
    buffers))
 
-(defun beframe--get-buffers-matching-regexp (regexp &optional match-mode-names no-internal-buffers)
+(defun beframe--get-buffers-matching-regexp (regexp &optional match-mode-names frame)
   "Return buffers whose name matches REGEXP.
 With optional MATCH-MODE-NAMES also return buffers whose major mode
 matches REGEXP.
 
-With optional NO-INTERNAL-BUFFERS, get the `buffer-list' filtered
-through `beframe--remove-internal-buffers'."
-  (let ((buffers (if no-internal-buffers
-                     (beframe--remove-internal-buffers (buffer-list))
-                   (buffer-list))))
+With optional FRAME only operate on those buffers."
+  (let ((buffers (if frame
+                     (beframe--get-buffers-public frame)
+                   (beframe--remove-internal-buffers (buffer-list)))))
     (seq-filter
      (lambda (buffer)
        (if match-mode-names
@@ -222,6 +222,13 @@ If FRAME is nil, return the buffer list of the current frame."
           (when (derived-mode-p modes)
             (push buffer global-buffers))))))
     global-buffers))
+
+(defun beframe--get-buffers-public-no-global (frame)
+  "Return public buffers for FRAME.
+If FRAME is nil, return the buffer list of the current frame."
+  (seq-difference
+   (beframe--get-buffers-public frame)
+   (beframe--get-buffers-global)))
 
 (cl-defun beframe-buffer-list (&optional frame &key sort)
   "Return list of buffers that are used by the current frame.
@@ -389,6 +396,19 @@ bug#61319: <https://debbugs.gnu.org/cgi/bugreport.cgi?bug=61319>."
   (select-frame-set-input-focus frame)
   (switch-to-buffer buffer))
 
+(defun beframe--list-buffers-menu (name buffers)
+  "Produce a buffer list menu of NAME with BUFFERS."
+  (let* ((old-buf (current-buffer))
+         (menu-buffer (get-buffer-create name)))
+    (with-current-buffer menu-buffer
+      (Buffer-menu-mode)
+      (setq-local Buffer-menu-files-only nil
+                  Buffer-menu-buffer-list buffers
+                  Buffer-menu-filter-predicate nil)
+      (list-buffers--refresh buffers old-buf)
+      (tabulated-list-print))
+    menu-buffer))
+
 (cl-defun beframe-list-buffers-noselect (&optional frame &key sort)
   "Produce a buffer list of buffers for optional FRAME.
 When FRAME is nil, use the current one.  With key SORT, apply
@@ -398,17 +418,9 @@ information.
 This is a simplified variant of `list-buffers-noselect'."
   (let* ((frame (if (framep frame) frame (selected-frame)))
          (name (frame-parameter frame 'name))
-         (old-buf (current-buffer))
-         (buf (get-buffer-create (format-message "*Buffer List for `%s' frame*" name)))
+         (buffer-list-name (get-buffer-create (format-message "*Buffer List for `%s' frame*" name)))
          (buffer-list (beframe-buffer-list frame :sort sort)))
-    (with-current-buffer buf
-      (Buffer-menu-mode)
-      (setq-local Buffer-menu-files-only nil
-                  Buffer-menu-buffer-list buffer-list
-                  Buffer-menu-filter-predicate nil)
-      (list-buffers--refresh buffer-list old-buf)
-      (tabulated-list-print))
-    buf))
+    (beframe--list-buffers-menu buffer-list-name buffer-list)))
 
 (define-obsolete-function-alias
   'beframe--list-buffers-noselect
@@ -634,7 +646,7 @@ Also see the other Beframe commands:
        (if arg
            "Buffer names matching REGEXP in the name or major mode"
          "Buffer names matching REGEXP in the name")))))
-  (if-let* ((buffers (beframe--get-buffers-matching-regexp regexp match-mode-names :no-internal-buffers)))
+  (if-let* ((buffers (beframe--get-buffers-matching-regexp regexp match-mode-names)))
       (beframe--modify-buffer-list :unassume buffers)
     (user-error "No buffers match `%s'" regexp)))
 
@@ -689,15 +701,56 @@ Also see the other Beframe commands:
   (beframe--modify-buffer-list :unassume (beframe--get-buffers-public-all))
   (beframe--modify-buffer-list :assume (beframe--get-buffers-global)))
 
+(defun beframe--display-buffer-menu (buffer-name)
+  "Display buffer list menu called BUFFER-NAME."
+  (let ((display-buffer-overriding-action
+         '((display-buffer-reuse-mode-window display-buffer-at-bottom)
+           (mode . Buffer-menu-mode)
+           (window-height . fit-window-to-buffer)
+           (dedicated . t)
+           (preserve-size . (t . t)))))
+    (display-buffer buffer-name)))
+
+(defun beframe--kill-buffers-and-display-menu (buffers prompt-text)
+  "Display menu with BUFFERS and prompt with PROMPT-TEXT to kill them.
+Delete the menu afterwards."
+  (let* ((buffer-list-name "*Beframe buffers to kill*")
+         (buffer-menu-name (beframe--list-buffers-menu buffer-list-name buffers)))
+    (unwind-protect
+        (progn
+          (beframe--display-buffer-menu buffer-menu-name)
+          (when (or beframe-kill-buffers-no-confirm
+                    (y-or-n-p prompt-text))
+            (mapc #'kill-buffer buffers)))
+      (with-current-buffer buffer-menu-name
+        (kill-buffer-and-window)))))
+
+(define-obsolete-function-alias
+  'beframe-kill-buffers-matching-regexp
+  'beframe-kill-frame-buffers-matching-regexp
+  "1.6.0")
+
+(defun beframe--kill-frame-buffers-subr (frame regexp match-mode-names)
+  "Do the work of `beframe-kill-frame-buffers' and related.
+Kill FRAME buffers matching REGEXP.  If REGEXP is nil, then kill all of
+FRAME buffers.
+
+With MATCH-MODE-NAMES, apply REGEXP to the name of each buffer's major
+mode.  Do nothing with MATCH-MODE-NAMES if REGEXP is nil."
+  (if-let* ((buffers (if regexp
+                         (beframe--get-buffers-matching-regexp regexp match-mode-names frame)
+                       (beframe--get-buffers-public-no-global frame)))
+            (buffer-length (length buffers))
+            (frame-name (frame-parameter frame 'name))
+            (prompt-text (format "Kill %d buffers belonging to frame `%s'? " buffer-length frame-name)))
+      (beframe--kill-buffers-and-display-menu buffers prompt-text)
+    (error "No matching-buffers")))
+
 ;;;###autoload
-(defun beframe-kill-buffers-matching-regexp (regexp &optional match-mode-names)
-  "Delete all buffers whose name matches REGEXP.
+(defun beframe-kill-frame-buffers-matching-regexp (frame regexp &optional match-mode-names)
+  "Delete all FRAME buffers whose name matches REGEXP.
 With optional MATCH-MODE-NAMES delete buffers whose name or major mode
 matches REGEXP.
-
-Note that this operation applies to all frames, because buffers are
-shared by the Emacs session even though Beframe only exposes those that
-pertain to a given frame.
 
 Also see the other Beframe commands:
 
@@ -705,16 +758,52 @@ Also see the other Beframe commands:
   (interactive
    (let ((arg current-prefix-arg))
      (list
+      (when-let* ((name (beframe--frame-prompt)))
+        (beframe--frame-object name))
       (beframe-buffers-matching-regexp-prompt
        (if arg
            "Delete buffers matching REGEXP in the name or major mode"
          "Delete buffers matching REGEXP in the name"))
       arg)))
-  (if-let* ((buffers (beframe--get-buffers-matching-regexp regexp match-mode-names :no-internal-buffers)))
-      (when (or beframe-kill-buffers-no-confirm
-                (y-or-n-p (format "Kill %d buffers matching `%s'?" (length buffers) regexp)))
-        (mapc #'kill-buffer buffers))
-    (user-error "No buffers match `%s'" regexp)))
+  (beframe--kill-frame-buffers-subr frame regexp match-mode-names))
+
+;;;###autoload
+(defun beframe-kill-frame-buffers (frame)
+  "Delete all buffers belonging to FRAME.
+
+Also see the other Beframe commands:
+
+\\{beframe-prefix-map}"
+  (interactive
+   (list
+    (when-let* ((name (beframe--frame-prompt)))
+      (beframe--frame-object name))))
+  (beframe--kill-frame-buffers-subr frame nil nil))
+
+;;; Integration with `undelete-frame'
+
+(defvar beframe-undelete-frame-lists nil
+  "Alist of `frame-id' and buffers needed by `undelete-frame'.")
+
+(defun beframe-undelete-frame-store-frame-list (frame)
+  "Store FRAME buffer list for `undelete-frame'."
+  (when-let* ((buffers (beframe--get-buffers-public-no-global frame))
+              (frame-id (frame-id frame)))
+    (add-to-list 'beframe-undelete-frame-lists (cons frame-id buffers))))
+
+(defun beframe-undelete-frame-restore (&rest args)
+  "Apply ARGS and restore frame buffer list.
+Use this as `undelete-frame' :around advice."
+  (let* ((frame (apply args))
+         (frame-id (frame-id frame)))
+    (when-let* ((old-buffers (alist-get frame-id beframe-undelete-frame-lists))
+                (frame-buffers (beframe-buffer-list frame))
+                (all-buffers (append old-buffers frame-buffers))
+                (all-no-duplicates (delete-dups all-buffers)))
+      (modify-frame-parameters
+       frame
+       `((buffer-list . ,all-no-duplicates))))
+    frame))
 
 ;;; Minor mode setup
 
@@ -735,7 +824,8 @@ Meant to be assigned to a prefix key, like this:
 (define-key beframe-prefix-map (kbd "m") #'beframe-buffer-menu)
 (define-key beframe-prefix-map (kbd "r") #'beframe-rename-current-frame)
 (define-key beframe-prefix-map (kbd "R") #'beframe-rename-frame)
-(define-key beframe-prefix-map (kbd "k") #'beframe-kill-buffers-matching-regexp)
+(define-key beframe-prefix-map (kbd "k") #'beframe-kill-frame-buffers)
+(define-key beframe-prefix-map (kbd "K") #'beframe-kill-frame-buffers-matching-regexp)
 (define-key beframe-prefix-map (kbd "a f") #'beframe-assume-frame-buffers-selectively)
 (define-key beframe-prefix-map (kbd "a F") #'beframe-assume-frame-buffers)
 (define-key beframe-prefix-map (kbd "a a") #'beframe-assume-buffers-selectively-all-frames)
@@ -776,12 +866,18 @@ Also see the variable `beframe-prefix-map'."
               xref-history-storage #'beframe-xref-frame-history)
         (add-hook 'after-make-frame-functions #'beframe-setup-frame)
         (add-hook 'context-menu-functions #'beframe-context-menu)
+        (when (functionp 'frame-id)
+          (add-hook 'delete-frame-functions #'beframe-undelete-frame-store-frame-list)
+          (advice-add #'undelete-frame :around #'beframe-undelete-frame-restore))
         (beframe--functions-in-frames))
     (setq read-buffer-function beframe--read-buffer-function
           beframe--read-buffer-function nil
           xref-history-storage beframe-xref-history-storage)
     (remove-hook 'after-make-frame-functions #'beframe-setup-frame)
     (remove-hook 'context-menu-functions #'beframe-context-menu)
+    (when (functionp 'frame-id)
+      (remove-hook 'delete-frame-functions #'beframe-undelete-frame-store-frame-list)
+      (advice-remove #'undelete-frame #'beframe-undelete-frame-restore))
     (beframe--functions-in-frames :disable)))
 
 (defun beframe-create-scratch-buffer (frame)

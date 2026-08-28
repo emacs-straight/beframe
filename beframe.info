@@ -68,6 +68,7 @@ of it.
 
 * Overview::
 * Assuming and unassuming buffers::
+* Killing buffers::
 * Features of beframe-mode::
 * The Beframe keymap or transient user interface::
 * Installation::
@@ -163,7 +164,7 @@ frame-specific scratch buffer after the frame is deleted.  Set this user
 option to ‘nil’ to disable the killing of such buffers.
 
 
-File: beframe.info,  Node: Assuming and unassuming buffers,  Next: Features of beframe-mode,  Prev: Overview,  Up: Top
+File: beframe.info,  Node: Assuming and unassuming buffers,  Next: Killing buffers,  Prev: Overview,  Up: Top
 
 2 Assuming and unassuming buffers
 *********************************
@@ -217,18 +218,6 @@ the current frame.
      optional prefix argument for ‘MATCH-MODE-NAMES’, the regular
      expression is matched against the buffer name or major mode.
 
-   • The ‘beframe-kill-buffers-matching-regexp’ command prompts for a
-     regular expression to match against buffer names.  If there are
-     matches, it asks for confirmation and then proceeds to kill them.
-     If the user option ‘beframe-kill-buffers-no-confirm’ is non-nil, it
-     skips that confirmation step to carry out its action outright.
-     Note that Emacs may still prompt for further confirmation if the
-     given buffer is unsaved, has a running process, and the like.  Also
-     note that this operation applies to all frames because buffers are
-     shared by the Emacs session even though Beframe only exposes those
-     that pertain to a particular frame (*note Features of
-     beframe-mode::).
-
 
 File: beframe.info,  Node: Unassuming buffers,  Prev: Assuming buffers,  Up: Assuming and unassuming buffers
 
@@ -260,9 +249,42 @@ the current frame.
      expression is matched against the buffer name or major mode.
 
 
-File: beframe.info,  Node: Features of beframe-mode,  Next: The Beframe keymap or transient user interface,  Prev: Assuming and unassuming buffers,  Up: Top
+File: beframe.info,  Node: Killing buffers,  Next: Features of beframe-mode,  Prev: Assuming and unassuming buffers,  Up: Top
 
-3 Features of ‘beframe-mode’
+3 Killing buffers
+*****************
+
+#+vindex; beframe-kill-buffers-no-confirm The user option
+‘beframe-kill-buffers-no-confirm’ controls whether the commands
+‘beframe-kill-frame-buffers’ and
+‘beframe-kill-frame-buffers-matching-regexp’ prompt for confirmation
+before carrying out their action.  By default, a confirmation is
+requested, while a menu with the buffers to be killed is on display.
+When ‘beframe-kill-buffers-no-confirm’ is set to a non-‘nil’ value,
+buffers are deleted outright and no menu is ever displayed.
+
+   [ The buffers to be deleted are displayed in a menu as part of
+1.6.0-dev.  ]
+
+   The command ‘beframe-kill-frame-buffers’ prompts for a frame whose
+buffers it will kill in accordance with the user option
+‘beframe-kill-buffers-no-confirm’.
+
+   [ The command ‘beframe-kill-frame-buffers’ is part of 1.6.0-dev.  ]
+
+   The ‘beframe-kill-frame-buffers-matching-regexp’ command kills the
+buffers of a frame that match the given regular expression.  It prompts
+for the frame and then for the regular expression.  It then behaves in
+accordance with the user option ‘beframe-kill-buffers-no-confirm’.
+
+   [ The command ‘beframe-kill-frame-buffers-matching-regexp’ is revised
+as part of 1.6.0-dev to limit its effect to a given frame, which is now
+also prompts for.  ]
+
+
+File: beframe.info,  Node: Features of beframe-mode,  Next: The Beframe keymap or transient user interface,  Prev: Killing buffers,  Up: Top
+
+4 Features of ‘beframe-mode’
 ****************************
 
 The ‘beframe-mode’ does the following:
@@ -273,6 +295,10 @@ The ‘beframe-mode’ does the following:
 
    • Add a filter to newly created frames so that their
      ‘buffer-predicate’ parameter beframes buffers.
+
+   • On Emacs version 31 on higher, it makes the ‘undelete-frame’
+     command also restore the buffer list of the given frame.  [ This is
+     part of 1.6.0-dev.  ]
 
    • Renames newly created frames so that they have a potentially more
      meaningful title.  The user option ‘beframe-rename-function’
@@ -299,7 +325,7 @@ Beframe keymap: The Beframe keymap or transient user interface.).
 
 File: beframe.info,  Node: The Beframe keymap or transient user interface,  Next: Installation,  Prev: Features of beframe-mode,  Up: Top
 
-4 The Beframe keymap or transient user interface
+5 The Beframe keymap or transient user interface
 ************************************************
 
 The ‘beframe-prefix-map’ defines key bindings for the Beframe commands
@@ -326,7 +352,7 @@ example:
 
 File: beframe.info,  Node: Installation,  Next: Sample configuration,  Prev: The Beframe keymap or transient user interface,  Up: Top
 
-5 Installation
+6 Installation
 **************
 
 * Menu:
@@ -337,7 +363,7 @@ File: beframe.info,  Node: Installation,  Next: Sample configuration,  Prev: The
 
 File: beframe.info,  Node: GNU ELPA package,  Next: Manual installation,  Up: Installation
 
-5.1 GNU ELPA package
+6.1 GNU ELPA package
 ====================
 
 The package is available as ‘beframe’.  Simply do:
@@ -356,7 +382,7 @@ archive.  Read:
 
 File: beframe.info,  Node: Manual installation,  Prev: GNU ELPA package,  Up: Installation
 
-5.2 Manual installation
+6.2 Manual installation
 =======================
 
 Assuming your Emacs files are found in ‘~/.emacs.d/’, execute the
@@ -383,7 +409,7 @@ following commands in a shell prompt:
 
 File: beframe.info,  Node: Sample configuration,  Next: Acknowledgements,  Prev: Installation,  Up: Top
 
-6 Sample configuration
+7 Sample configuration
 **********************
 
      (require 'beframe)
@@ -407,7 +433,7 @@ File: beframe.info,  Node: Sample configuration,  Next: Acknowledgements,  Prev:
 
 File: beframe.info,  Node: Integration with Consult,  Next: Integration with Ibuffer,  Up: Sample configuration
 
-6.1 Integration with Consult
+7.1 Integration with Consult
 ============================
 
 The ‘consult’ package by Daniel Mendler provides several commands that
@@ -425,7 +451,7 @@ to a specific source.
 
 File: beframe.info,  Node: Beframed buffers as a Consult buffer source,  Next: Beframed buffers as the complete Consult buffer list,  Up: Integration with Consult
 
-6.1.1 Beframed buffers as a Consult buffer source
+7.1.1 Beframed buffers as a Consult buffer source
 -------------------------------------------------
 
 It is possible to add beframed buffers to the list of sources the
@@ -466,7 +492,7 @@ the most recently selected buffer other than the current one.
 
 File: beframe.info,  Node: Beframed buffers as the complete Consult buffer list,  Prev: Beframed buffers as a Consult buffer source,  Up: Integration with Consult
 
-6.1.2 Beframed buffers as the complete Consult buffer list
+7.1.2 Beframed buffers as the complete Consult buffer list
 ----------------------------------------------------------
 
 Other than defining a ‘consult-buffer’ source (*note Beframed buffers as
@@ -491,7 +517,7 @@ the "other buffers" source.
 
 File: beframe.info,  Node: Integration with Ibuffer,  Prev: Integration with Consult,  Up: Sample configuration
 
-6.2 Integration with Ibuffer
+7.2 Integration with Ibuffer
 ============================
 
 This is not perfect because frames can have duplicate buffers, but it
@@ -525,7 +551,7 @@ works:
 
 File: beframe.info,  Node: Acknowledgements,  Next: GNU Free Documentation License,  Prev: Sample configuration,  Up: Top
 
-7 Acknowledgements
+8 Acknowledgements
 ******************
 
 Beframe is meant to be a collective effort.  Every bit of help matters.
@@ -544,7 +570,7 @@ Ideas and/or user feedback
 
 File: beframe.info,  Node: GNU Free Documentation License,  Next: Indices,  Prev: Acknowledgements,  Up: Top
 
-8 GNU Free Documentation License
+9 GNU Free Documentation License
 ********************************
 
                      Version 1.3, 3 November 2008
@@ -1026,8 +1052,8 @@ their use in free software.
 
 File: beframe.info,  Node: Indices,  Prev: GNU Free Documentation License,  Up: Top
 
-9 Indices
-*********
+10 Indices
+**********
 
 * Menu:
 
@@ -1038,8 +1064,8 @@ File: beframe.info,  Node: Indices,  Prev: GNU Free Documentation License,  Up: 
 
 File: beframe.info,  Node: Function index,  Next: Variable index,  Up: Indices
 
-9.1 Function index
-==================
+10.1 Function index
+===================
 
  [index ]
 * Menu:
@@ -1056,7 +1082,8 @@ File: beframe.info,  Node: Function index,  Next: Variable index,  Up: Indices
 * beframe-buffer-menu:                   Overview.             (line 22)
 * beframe-buffer-names:                  Beframed buffers as a Consult buffer source.
                                                                (line 36)
-* beframe-kill-buffers-matching-regexp:  Assuming buffers.     (line 36)
+* beframe-kill-frame-buffers:            Killing buffers.      (line 18)
+* beframe-kill-frame-buffers-matching-regexp: Killing buffers. (line 24)
 * beframe-mode:                          Overview.             (line 15)
 * beframe-switch-buffer:                 Overview.             (line 11)
 * beframe-transient:                     The Beframe keymap or transient user interface.
@@ -1071,8 +1098,8 @@ File: beframe.info,  Node: Function index,  Next: Variable index,  Up: Indices
 
 File: beframe.info,  Node: Variable index,  Next: Concept index,  Prev: Function index,  Up: Indices
 
-9.2 Variable index
-==================
+10.2 Variable index
+===================
 
  [index ]
 * Menu:
@@ -1080,21 +1107,20 @@ File: beframe.info,  Node: Variable index,  Next: Concept index,  Prev: Function
 * beframe-create-frame-scratch-buffer:   Overview.             (line 44)
 * beframe-face-prompt-prefix:            Overview.             (line 15)
 * beframe-functions-in-frames:           Features of beframe-mode.
-                                                               (line 20)
+                                                               (line 24)
 * beframe-global-buffers:                Overview.             (line 34)
-* beframe-kill-buffers-no-confirm:       Assuming buffers.     (line 36)
 * beframe-kill-frame-scratch-buffer:     Overview.             (line 52)
 * beframe-prefix-map:                    The Beframe keymap or transient user interface.
                                                                (line  6)
 * beframe-prompt-prefix:                 Overview.             (line 15)
 * beframe-rename-function:               Features of beframe-mode.
-                                                               (line 15)
+                                                               (line 19)
 
 
 File: beframe.info,  Node: Concept index,  Prev: Variable index,  Up: Indices
 
-9.3 Concept index
-=================
+10.3 Concept index
+==================
 
  [index ]
 * Menu:
@@ -1106,26 +1132,27 @@ File: beframe.info,  Node: Concept index,  Prev: Variable index,  Up: Indices
 
 Tag Table:
 Node: Top834
-Node: Overview3427
-Node: Assuming and unassuming buffers6328
-Node: Assuming buffers6885
-Node: Unassuming buffers9283
-Node: Features of beframe-mode10599
-Node: The Beframe keymap or transient user interface12374
-Node: Installation13539
-Node: GNU ELPA package13762
-Node: Manual installation14322
-Node: Sample configuration15093
-Node: Integration with Consult15792
-Node: Beframed buffers as a Consult buffer source16467
-Node: Beframed buffers as the complete Consult buffer list18313
-Node: Integration with Ibuffer19580
-Node: Acknowledgements20793
-Node: GNU Free Documentation License21356
-Node: Indices46496
-Node: Function index46670
-Node: Variable index48538
-Node: Concept index49583
+Node: Overview3447
+Node: Assuming and unassuming buffers6348
+Node: Assuming buffers6896
+Node: Unassuming buffers8564
+Node: Killing buffers9880
+Node: Features of beframe-mode11340
+Node: The Beframe keymap or transient user interface13272
+Node: Installation14437
+Node: GNU ELPA package14660
+Node: Manual installation15220
+Node: Sample configuration15991
+Node: Integration with Consult16690
+Node: Beframed buffers as a Consult buffer source17365
+Node: Beframed buffers as the complete Consult buffer list19211
+Node: Integration with Ibuffer20478
+Node: Acknowledgements21691
+Node: GNU Free Documentation License22254
+Node: Indices47394
+Node: Function index47570
+Node: Variable index49513
+Node: Concept index50487
 
 End Tag Table
 
