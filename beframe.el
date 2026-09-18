@@ -5,7 +5,7 @@
 ;; Author: Protesilaos <info@protesilaos.com>
 ;; Maintainer: Protesilaos <info@protesilaos.com>
 ;; URL: https://github.com/protesilaos/beframe
-;; Version: 1.5.0
+;; Version: 1.6.0
 ;; Package-Requires: ((emacs "28.1"))
 
 ;; This file is NOT part of GNU Emacs.
@@ -143,12 +143,13 @@ This concerns the commands `beframe-kill-frame-buffers' and
 `beframe-kill-frame-buffers-matching-regexp'.
 
 If nil (the default), the aforementioned commands ask for confirmation
-once and then proceed to kill all the relevant buffers.
+once and then proceed to kill all the relevant buffers.  When they ask
+for confirmation, they also display teh list of buffers to be deleted.
 
 Emacs may still prompt to confirm each action if the buffer is unsaved,
 has a running process, and the like."
   :group 'beframe
-  :package-version '(beframe . "1.2.0")
+  :package-version '(beframe . "1.6.0")
   :type 'boolean)
 
 (defgroup beframe-faces nil
@@ -224,10 +225,16 @@ If FRAME is nil, return the buffer list of the current frame."
     global-buffers))
 
 (defun beframe--get-buffers-public-no-global (frame)
-  "Return public buffers for FRAME.
+  "Return public buffers for FRAME, except `beframe-global-buffers'.
 If FRAME is nil, return the buffer list of the current frame."
   (seq-difference
    (beframe--get-buffers-public frame)
+   (beframe--get-buffers-global)))
+
+(defun beframe--get-buffers-public-no-global-all ()
+  "Return public buffers for all FRAMES."
+  (seq-difference
+   (beframe--get-buffers-public-all)
    (beframe--get-buffers-global)))
 
 (cl-defun beframe-buffer-list (&optional frame &key sort)
@@ -248,26 +255,12 @@ Include `beframe-global-buffers' in the list."
         (funcall sort buffers)
       buffers)))
 
-(define-obsolete-function-alias
-  'beframe--buffer-list
-  'beframe-buffer-list
-  "0.2.0")
-
 (cl-defun beframe-buffer-names (&optional frame &key sort)
   "Return list of names of `beframe-buffer-list' as strings.
 With optional FRAME, do it for the given frame name.  With key
 SORT, apply this sorting function—see `beframe-buffer-list' for
 more information."
   (mapcar #'buffer-name (beframe-buffer-list frame :sort sort)))
-
-(defun beframe--buffer-names-consolidated ()
-  "Return list of names of all buffers as strings."
-  (mapcar #'buffer-name (beframe--get-buffers-public-all)))
-
-(define-obsolete-function-alias
-  'beframe--buffer-names
-  'beframe-buffer-names
-  "0.2.0")
 
 (defun beframe--read-buffer-p (buffer buffers)
   "Return non-nil if BUFFER belongs to the BUFFERS.
@@ -340,28 +333,32 @@ frame name."
 
 (defun beframe-frame-prompt-annotate (frame-name)
   "Return annotation for FRAME-NAME if it is the current one."
-  (when (string= frame-name (frame-parameter nil 'name))
-    (format " -- CURRENT FRAME")))
+  (cond
+   ((string= frame-name (frame-parameter nil 'name))
+    (format " -- CURRENT FRAME"))
+   ((when-let* ((frame-object (beframe--frame-object frame-name))
+                (buffers (beframe--get-buffers-public-no-global frame-object)))
+      (format " -- %s beframed buffers" (length buffers))))))
 
-(defun beframe--frame-prompt (&optional force)
+(defun beframe--frame-prompt (&optional no-error)
   "Prompt to select a frame among the list of frames.
 Return user-error if `beframe--multiple-frames-p' is nil.  Skip
-this check if FORCE is non-nil."
-  (if (or force (beframe--multiple-frames-p))
+this check if NO-ERROR is non-nil."
+  (if (or no-error (beframe--multiple-frames-p))
       (let ((frames (make-frame-names-alist)))
         (completing-read
-         "Select Frame: "
+         (format-prompt "Select Frame" nil)
          (beframe-get-completion-table frames '(category . frame) '(annotation-function . beframe-frame-prompt-annotate))
-         nil t nil 'frame-name-history (caar frames)))
+         nil t nil 'frame-name-history))
     (user-error "Only a single frame is available; aborting")))
 
-(defun beframe--frame-object (frame)
-  "Retun frame object of named FRAME.
-FRAME is the human-readable representation of a frame."
-  (let* ((frames (make-frame-names-alist))
-         (names (mapcar #'car frames)))
-    (when (seq-contains-p names frame #'string-match-p)
-      (alist-get frame frames nil nil #'string-match-p))))
+(defun beframe--frame-object (frame-name)
+  "Retun frame-name object of named FRAME.
+FRAME-NAME is the human-readable representation of a frame."
+  (when-let* ((frames (make-frame-names-alist))
+              (names (mapcar #'car frames))
+              (object (alist-get frame-name frames nil nil #'string-match-p)))
+    object))
 
 ;;;###autoload
 (defun beframe-switch-buffer (buffer)
@@ -391,13 +388,15 @@ Note that raising and then selecting FRAME does not depend solely on
 Emacs.  The window manager must permit such an operation.  See
 bug#61319: <https://debbugs.gnu.org/cgi/bugreport.cgi?bug=61319>."
   (interactive
-   (let ((obj (beframe--frame-object (beframe--frame-prompt))))
-     (list obj (beframe--buffer-prompt obj))))
+   (let* ((selected-frame (beframe--frame-prompt))
+          (object (beframe--frame-object selected-frame))
+          (selected-buffer (beframe--buffer-prompt object)))
+     (list object selected-buffer)))
   (select-frame-set-input-focus frame)
   (switch-to-buffer buffer))
 
-(defun beframe--list-buffers-menu (name buffers)
-  "Produce a buffer list menu of NAME with BUFFERS."
+(defun beframe--list-buffers-menu (name buffers frame)
+  "Produce a buffer list menu of NAME with BUFFERS for FRAME."
   (let* ((old-buf (current-buffer))
          (menu-buffer (get-buffer-create name)))
     (with-current-buffer menu-buffer
@@ -406,7 +405,11 @@ bug#61319: <https://debbugs.gnu.org/cgi/bugreport.cgi?bug=61319>."
                   Buffer-menu-buffer-list buffers
                   Buffer-menu-filter-predicate nil)
       (list-buffers--refresh buffers old-buf)
-      (tabulated-list-print))
+      (tabulated-list-print)
+      (setq-local revert-buffer-function
+                  (lambda (&rest _)
+                    (let ((buffers (beframe-buffer-list frame)))
+                      (beframe--list-buffers-menu name buffers frame)))))
     menu-buffer))
 
 (cl-defun beframe-list-buffers-noselect (&optional frame &key sort)
@@ -420,12 +423,7 @@ This is a simplified variant of `list-buffers-noselect'."
          (name (frame-parameter frame 'name))
          (buffer-list-name (get-buffer-create (format-message "*Buffer List for `%s' frame*" name)))
          (buffer-list (beframe-buffer-list frame :sort sort)))
-    (beframe--list-buffers-menu buffer-list-name buffer-list)))
-
-(define-obsolete-function-alias
-  'beframe--list-buffers-noselect
-  'beframe-list-buffers-noselect
-  "0.2.0")
+    (beframe--list-buffers-menu buffer-list-name buffer-list frame)))
 
 ;;;###autoload
 (cl-defun beframe-buffer-menu (&optional frame &key sort)
@@ -455,8 +453,16 @@ Also see the other Beframe commands:
         (cons list-1 list-2)
       (cons list-2 list-1))))
 
-(defun beframe--modify-buffer-list (operation buffers &optional no-message)
-  "Perform OPERATION to modify the current frame buffer list.
+(defun beframe--propertize-buffer-names (buffers prefix)
+  "Format BUFFERS as a string with PREFIX prepended to it."
+  (when-let* ((names (mapconcat #'buffer-name buffers ", ")))
+    (if prefix
+        (format "%s: %s" prefix (propertize (format "%s" names) 'face 'success))
+      (propertize (format "%s" names) 'face 'success))))
+
+(defun beframe--modify-buffer-list (frame operation buffers &optional no-message)
+  "Perform OPERATION to modify the FRAME buffer list.
+If FRAME is nil, use the selected frame.
 
 OPERATION is a keyword to :assume or :unassume.  To assume is to include
 buffers into the buffer list.  To unassume is to remove them from the
@@ -468,33 +474,29 @@ of buffers is that of the corresponding frame object.
 
 With optional NO-MESSAGE, do not produce a message reporting on the
 operation."
-  (pcase-let* ((frame-buffers (beframe--get-buffers-public nil))
-               (new-buffers (if (framep buffers)
-                                (beframe--get-buffers-public buffers)
-                              buffers))
+  (pcase-let* ((frame-buffers (beframe--get-buffers-public frame))
                (`(,consolidated-buffers . ,action)
                 (pcase operation
-                  (:assume (cons (append new-buffers frame-buffers) "ASSUMED"))
+                  (:assume (cons (append buffers frame-buffers) "ASSUMED"))
                   (:unassume (cons
                               (seq-filter
                                (lambda (buf)
-                                 (not (member buf new-buffers)))
+                                 (not (member buf buffers)))
                                frame-buffers)
                               "UNASSUMED"))
                   (_ (error "`%s' is an unknown operation to modify frame buffers" operation)))))
     (if-let* ((lists (beframe--get-longest-list-first frame-buffers consolidated-buffers))
-              (difference (seq-difference
-                           (mapcar #'buffer-name (car lists))
-                           (mapcar #'buffer-name (cdr lists)))))
+              (difference (seq-difference (car lists) (cdr lists))))
         (progn
-          (modify-frame-parameters nil `((buffer-list . ,consolidated-buffers)))
+          (modify-frame-parameters frame `((buffer-list . ,consolidated-buffers)))
           (unless no-message
-            (message "Current frame %s %s buffers: %s"
+            (message "The `%s' frame %s %s buffers: %s"
+                     (frame-parameter frame 'name)
                      (propertize action 'face 'error)
                      (propertize (format "%s" (length difference)) 'face 'warning)
-                     (propertize (format "%s" difference) 'face 'success))))
+                     (beframe--propertize-buffer-names difference nil))))
       (unless no-message
-        (message "No change to the frame's buffer list")))))
+        (message "No change to the frame `%s' buffer list" (frame-parameter frame 'name))))))
 
 ;;;###autoload
 (defun beframe-assume-frame-buffers (frame)
@@ -506,12 +508,7 @@ Also see the other Beframe commands:
 
 \\{beframe-prefix-map}"
   (interactive (list (beframe--frame-object (beframe--frame-prompt))))
-  (beframe--modify-buffer-list :assume frame))
-
-(make-obsolete
- 'beframe-add-frame-buffers
- 'beframe-assume-frame-buffers
- "0.3.0")
+  (beframe--modify-buffer-list nil :assume (beframe--get-buffers-public-no-global frame)))
 
 ;;;###autoload
 (defun beframe-unassume-frame-buffers (frame)
@@ -523,12 +520,7 @@ Also see the other Beframe commands:
 
 \\{beframe-prefix-map}"
   (interactive (list (beframe--frame-object (beframe--frame-prompt))))
-  (beframe--modify-buffer-list :unassume frame))
-
-(make-obsolete
- 'beframe-remove-frame-buffers
- 'beframe-unassume-frame-buffers
- "0.3.0")
+  (beframe--modify-buffer-list nil :unassume (beframe--get-buffers-public-no-global frame)))
 
 (defun beframe--buffers-name-to-objects (buffers)
   "Convert list of named BUFFERS to their corresponding objects."
@@ -540,62 +532,41 @@ Optional FRAME argument is an object that satisfies `framep'.  If
 FRAME is nil, the current frame is used.  If FRAME is non-nil but
 not a frame object, treat it as a flag for the consolidated
 buffer list (buffers from all frames)."
-  (completing-read-multiple
-   "Select buffers: "
-   (cond
-    ((framep frame)
-     (beframe-buffer-names frame))
-    (frame
-     (beframe--buffer-names-consolidated))
-    (t (beframe-buffer-names)))
-   nil
-   :require-match))
-
-(define-obsolete-function-alias
-  'beframe-assume-buffers
-  'beframe-assume-frame-buffers-selectively
-  "0.3.0")
+  (let* ((buffers (if frame
+                      (beframe--get-buffers-public-no-global frame)
+                    (beframe--get-buffers-public-no-global-all)))
+         (names (mapcar #'buffer-name buffers))
+         (table (beframe-get-completion-table names '(category . buffer))))
+    (completing-read-multiple "Select buffers: " table nil :require-match)))
 
 ;;;###autoload
-(defun beframe-assume-frame-buffers-selectively (buffers)
-  "Assume BUFFERS from a selected frame into the current buffer list.
+(defun beframe-assume-frame-buffers-selectively (_frame buffers)
+  "Assume BUFFERS from the selected FRAME into the current buffer list.
 
-In interactive use, select a frame and then use
+In interactive use, prompt to select a frame and then use
 `completing-read-multiple' to pick the list of BUFFERS.  Multiple
 candidates can be selected, each separated by the
-`crm-separator' (typically a comma).
+`crm-separator' (typically a comma).  Ignore FRAME if called from Lisp.
 
 Also see the other Beframe commands:
 
 \\{beframe-prefix-map}"
   (interactive
-   (list
-    (beframe--buffers-name-to-objects
-     (beframe--buffer-list-prompt-crm
-      (beframe--frame-object
-       (beframe--frame-prompt))))))
-  (beframe--modify-buffer-list :assume buffers))
-
-(make-obsolete
- 'beframe-add-buffers
- 'beframe-assume-frame-buffers-selectively
- "0.3.0")
-
-(define-obsolete-function-alias
-  'beframe-assume-buffers-all-frames
-  'beframe-assume-buffers-selectively-all-frames
-  "0.3.0")
+   (let* ((seleted-frame-name (beframe--frame-prompt))
+          (frame (beframe--frame-object seleted-frame-name))
+          (buffers (beframe--buffer-list-prompt-crm frame))
+          (buffer-objects (beframe--buffers-name-to-objects buffers)))
+     (list frame buffer-objects)))
+  (beframe--modify-buffer-list nil :assume buffers))
 
 ;;;###autoload
-(defun beframe-assume-buffers-selectively-all-frames ()
-  "Like `beframe-assume-frame-buffers-selectively' but for all frames."
-  (declare (interactive-only t))
-  (interactive)
-  (beframe--modify-buffer-list
-   :assume
-   (beframe--buffers-name-to-objects
-    (beframe--buffer-list-prompt-crm
-     :all-frames))))
+(defun beframe-assume-buffers-selectively-all-frames (buffers)
+  "Like `beframe-assume-frame-buffers-selectively' for BUFFERS in all frames."
+  (interactive
+   (let* ((names (beframe--buffer-list-prompt-crm :all-frames))
+          (objects (beframe--buffers-name-to-objects names)))
+     (list objects)))
+  (beframe--modify-buffer-list nil :assume buffers))
 
 (defvar beframe-buffers-matching-regexp-history nil
   "Minibuffer history of `beframe-buffers-matching-regexp-prompt'.")
@@ -608,85 +579,86 @@ Also see the other Beframe commands:
      default 'beframe-buffers-matching-regexp-history)))
 
 ;;;###autoload
-(defun beframe-assume-buffers-matching-regexp (regexp &optional match-mode-names)
-  "Assume all buffers whose name matches REGEXP.
+(defun beframe-assume-buffers-matching-regexp (frame regexp &optional match-mode-names)
+  "Assume all buffers into FRAME whose name matches REGEXP.
+In interactive use FRAME is the current frame.
+
 With optional MATCH-MODE-NAMES return buffers whose name or major mode
 matches REGEXP.
-
-Also see the other Beframe commands:
-
-\\{beframe-prefix-map}"
-  (interactive
-   (let ((arg current-prefix-arg))
-     (list
-      (beframe-buffers-matching-regexp-prompt
-       (if arg
-           "Buffer names matching REGEXP in the name or major mode"
-         "Buffer names matching REGEXP in the name")))))
-  (if-let* ((buffers (beframe--get-buffers-matching-regexp regexp match-mode-names :no-internal-buffers)))
-      (beframe--modify-buffer-list :assume buffers)
-    (user-error "No buffers match `%s'" regexp)))
-
-(defalias 'beframe-assume-buffers-matching-regexp-all-frames 'beframe-assume-buffers-matching-regexp
-  "Alias for `beframe-assume-buffers-matching-regexp'.")
-
-;;;###autoload
-(defun beframe-unassume-buffers-matching-regexp (regexp &optional match-mode-names)
-  "Unassume all buffers whose name matches REGEXP.
-With optional MATCH-MODE-NAMES return buffers whose name or major mode
-matches REGEXP.
-
-Also see the other Beframe commands:
-
-\\{beframe-prefix-map}"
-  (interactive
-   (let ((arg current-prefix-arg))
-     (list
-      (beframe-buffers-matching-regexp-prompt
-       (if arg
-           "Buffer names matching REGEXP in the name or major mode"
-         "Buffer names matching REGEXP in the name")))))
-  (if-let* ((buffers (beframe--get-buffers-matching-regexp regexp match-mode-names)))
-      (beframe--modify-buffer-list :unassume buffers)
-    (user-error "No buffers match `%s'" regexp)))
-
-
-(defalias 'beframe-unassume-buffers-matching-regexp-all-frames 'beframe-unassume-buffers-matching-regexp
-  "Alias for `beframe-unassume-buffers-matching-regexp'.")
-
-(define-obsolete-function-alias
-  'beframe-unassume-buffers
-  'beframe-unassume-current-frame-buffers-selectively
-  "0.3.0")
-
-;;;###autoload
-(defun beframe-unassume-current-frame-buffers-selectively (buffers)
-  "Unassume BUFFERS from the current frame's buffer list.
-
-In interactive use, call `completing-read-multiple' to pick the
-list of BUFFERS.  Multiple candidates can be selected, each
-separated by the `crm-separator' (typically a comma).
 
 Also see the other Beframe commands:
 
 \\{beframe-prefix-map}"
   (interactive
    (list
-    (beframe--buffers-name-to-objects
-     (beframe--buffer-list-prompt-crm))))
-  (beframe--modify-buffer-list :unassume buffers))
+    nil
+    (beframe-buffers-matching-regexp-prompt
+     (format "Buffer names matching REGEXP in the name%s"
+             (if current-prefix-arg
+                 " or major mode"
+               "")))))
+  (if-let* ((buffers (beframe--get-buffers-matching-regexp regexp match-mode-names)))
+      (beframe--modify-buffer-list frame :assume buffers)
+    (user-error "No buffers match `%s'" regexp)))
 
-(make-obsolete
- 'beframe-remove-buffers
- 'beframe-unassume-current-frame-buffers-selectively
- "0.3.0")
+(defalias 'beframe-assume-buffers-matching-regexp-all-frames 'beframe-assume-buffers-matching-regexp
+  "Alias for `beframe-assume-buffers-matching-regexp'.")
+
+;;;###autoload
+(defun beframe-unassume-buffers-matching-regexp (frame regexp &optional match-mode-names)
+  "Unassume all buffers from FRAME whose name matches REGEXP.
+In interactive use FRAME is the current frame.
+
+With optional MATCH-MODE-NAMES return buffers whose name or major mode
+matches REGEXP.
+
+Also see the other Beframe commands:
+
+\\{beframe-prefix-map}"
+  (interactive
+   (list
+    nil
+    (beframe-buffers-matching-regexp-prompt
+     (format "Buffer names matching REGEXP in the name%s"
+             (if current-prefix-arg
+                 " or major mode"
+               "")))))
+  (if-let* ((buffers (beframe--get-buffers-matching-regexp regexp match-mode-names)))
+      (beframe--modify-buffer-list frame :unassume buffers)
+    (user-error "No buffers match `%s'" regexp)))
+
+
+(defalias 'beframe-unassume-buffers-matching-regexp-all-frames 'beframe-unassume-buffers-matching-regexp
+  "Alias for `beframe-unassume-buffers-matching-regexp'.")
+
+;;;###autoload
+(defun beframe-unassume-current-frame-buffers-selectively (frame buffers)
+  "Unassume BUFFERS from the FRAME's buffer list.
+In interactive use FRAME is the current frame.
+
+In interactive use, FRAME is the `selected-frame'.  Call
+`completing-read-multiple' to pick the list of BUFFERS.  Multiple
+candidates can be selected, each separated by the
+`crm-separator' (typically a comma).
+
+Also see the other Beframe commands:
+
+\\{beframe-prefix-map}"
+  (interactive
+   (let* ((frame (selected-frame))
+          (buffer-names (beframe--buffer-list-prompt-crm frame))
+          (buffer-objects (beframe--buffers-name-to-objects buffer-names)))
+     (list frame buffer-objects)))
+  (beframe--modify-buffer-list frame :unassume buffers))
 
 ;;;###autoload
 (defun beframe-assume-all-buffers-no-prompts ()
   "Assume the consolidated buffer list (all frames)."
   (declare (interactive-only t))
   (interactive)
-  (beframe--modify-buffer-list :assume (beframe--get-buffers-public-all)))
+  (let ((all-buffers (beframe--get-buffers-public-all)))
+    (beframe--modify-buffer-list nil :assume all-buffers :no-message)
+    (message (beframe--propertize-buffer-names all-buffers "Assumed all buffers"))))
 
 ;;;###autoload
 (defun beframe-unassume-all-buffers-no-prompts ()
@@ -698,8 +670,10 @@ Also see the other Beframe commands:
 \\{beframe-prefix-map}"
   (declare (interactive-only t))
   (interactive)
-  (beframe--modify-buffer-list :unassume (beframe--get-buffers-public-all))
-  (beframe--modify-buffer-list :assume (beframe--get-buffers-global)))
+  (beframe--modify-buffer-list nil :unassume (beframe--get-buffers-public-all) :no-message)
+  (let ((global-buffers (beframe--get-buffers-global)))
+    (beframe--modify-buffer-list nil :assume global-buffers :no-message)
+    (message (beframe--propertize-buffer-names global-buffers "Unassumed all buffers except the global ones"))))
 
 (defun beframe--display-buffer-menu (buffer-name)
   "Display buffer list menu called BUFFER-NAME."
@@ -715,7 +689,7 @@ Also see the other Beframe commands:
   "Display menu with BUFFERS and prompt with PROMPT-TEXT to kill them.
 Delete the menu afterwards."
   (let* ((buffer-list-name "*Beframe buffers to kill*")
-         (buffer-menu-name (beframe--list-buffers-menu buffer-list-name buffers)))
+         (buffer-menu-name (beframe--list-buffers-menu buffer-list-name buffers (selected-frame))))
     (unwind-protect
         (progn
           (beframe--display-buffer-menu buffer-menu-name)
@@ -800,9 +774,7 @@ Use this as `undelete-frame' :around advice."
                 (frame-buffers (beframe-buffer-list frame))
                 (all-buffers (append old-buffers frame-buffers))
                 (all-no-duplicates (delete-dups all-buffers)))
-      (modify-frame-parameters
-       frame
-       `((buffer-list . ,all-no-duplicates))))
+      (modify-frame-parameters frame `((buffer-list . ,all-no-duplicates))))
     frame))
 
 ;;; Minor mode setup
@@ -865,6 +837,7 @@ Also see the variable `beframe-prefix-map'."
               read-buffer-function #'beframe-read-buffer
               xref-history-storage #'beframe-xref-frame-history)
         (add-hook 'after-make-frame-functions #'beframe-setup-frame)
+        (add-hook 'delete-frame-functions #'beframe-delete-scratch-buffer)
         (add-hook 'context-menu-functions #'beframe-context-menu)
         (when (functionp 'frame-id)
           (add-hook 'delete-frame-functions #'beframe-undelete-frame-store-frame-list)
@@ -874,6 +847,7 @@ Also see the variable `beframe-prefix-map'."
           beframe--read-buffer-function nil
           xref-history-storage beframe-xref-history-storage)
     (remove-hook 'after-make-frame-functions #'beframe-setup-frame)
+    (remove-hook 'delete-frame-functions #'beframe-delete-scratch-buffer)
     (remove-hook 'context-menu-functions #'beframe-context-menu)
     (when (functionp 'frame-id)
       (remove-hook 'delete-frame-functions #'beframe-undelete-frame-store-frame-list)
@@ -889,38 +863,34 @@ Also see the variable `beframe-prefix-map'."
         (funcall initial-major-mode)
         (when (and (zerop (buffer-size))
                    (stringp initial-scratch-message))
-          (insert initial-scratch-message))
-        (add-hook 'delete-frame-functions
-                  (lambda (frame)
-                    (when (and beframe-kill-frame-scratch-buffer
-                               (null frame))
-                      (kill-buffer buf)))))
+          (insert initial-scratch-message)))
       (let* ((frame-bufs (beframe-buffer-list frame))
              (frame-bufs-with-buf (append (list buf) frame-bufs)))
-        (modify-frame-parameters
-         frame
-         `((buffer-list . ,frame-bufs-with-buf)))))))
+        (modify-frame-parameters frame `((buffer-list . ,frame-bufs-with-buf) (beframe-scratch . ,buf)))))))
 
-(defvar beframe--rename-frame-history nil
-  "Minibuffer history for `beframe-rename-frame'.")
+(defun beframe-delete-scratch-buffer (frame)
+  "Delete the scratch buffer of FRAME.
+Do so in accordance with `beframe-kill-frame-scratch-buffer'."
+  (when-let* ((_ beframe-kill-frame-scratch-buffer)
+              (buffer (frame-parameter frame 'beframe-buffer)))
+    (kill-buffer buffer)))
 
-;; (defun beframe--rename-scratch-buffer (frame name)
-;;   "Rename the scratch buffer associated with FRAME according to NAME."
-;;   (when-let* ((buf (get-buffer (format "*scratch for %s*" frame)))
-;;               ((member (format "*scratch for %s*" frame) (beframe-buffer-list))))
-;;     (with-current-buffer buf
-;;       (rename-buffer (format "*scratch for %s*" name)))))
+(defun beframe--rename-scratch-buffer (frame frame-name)
+  "Rename the scratch buffer associated with FRAME to have FRAME-NAME."
+  (when-let* ((buffer (frame-parameter frame 'beframe-scratch)))
+    (with-current-buffer buffer
+      (rename-buffer (format-message "*scratch for frame `%s'*" frame-name)))))
 
 (defvar project--list) ; from project.el
 
-(defun beframe--get-frame-names (name)
+(defun beframe--get-frame-with-given-name (name)
   "Return frame names equal to NAME as a list of strings."
   (delq nil
         (mapcar
          (lambda (frame)
            (when-let* ((frame-name (frame-parameter frame 'name))
-                       ((not (string-empty-p frame-name)))
-                       ((string= frame-name name)))
+                       (_ (not (string-empty-p frame-name)))
+                       (_ (string= frame-name name)))
              frame-name))
          (frame-list))))
 
@@ -928,7 +898,7 @@ Also see the variable `beframe-prefix-map'."
   "Generate a unique frame name starting with NAME.
 If NAME is unique, return it as-is.  Otherwise, append <2>, <3>, etc.
 until a unique name is found."
-  (let ((frame-names (beframe--get-frame-names name)))
+  (let ((frame-names (beframe--get-frame-with-given-name name)))
     ;; Because this happens after the frame is created, if the length
     ;; is 1, then we do not need to uniquify the name: it should be
     ;; unique already.  This way, we avoid the scenario where some
@@ -939,10 +909,17 @@ until a unique name is found."
         name
       (let ((n 2)
             (candidate-name name))
-        (while (beframe--get-frame-names candidate-name)
+        (while (beframe--get-frame-with-given-name candidate-name)
           (setq candidate-name (format "%s<%d>" name n)
                 n (1+ n)))
         candidate-name))))
+
+(defun beframe--is-project-p (directory)
+  "Return non-nil if DIRECTORY is a project."
+  (and (bound-and-true-p project--list)
+       (listp project--list)
+       (or (member (list directory) project--list)
+           (member (list (abbreviate-file-name directory)) project--list))))
 
 (defun beframe-infer-frame-name (frame name)
   "Infer a suitable name for FRAME with given NAME.
@@ -952,15 +929,10 @@ See `beframe-rename-frame'."
            (file-name (when (bufferp buffer) (buffer-file-name buffer)))
            (buf-name (buffer-name buffer))
            (dir (with-current-buffer buffer (or (vc-root-dir) default-directory)))
-           (projectp (and (bound-and-true-p project--list)
-                          (listp project--list)
-                          (or
-                           (member (list dir) project--list)
-                           (member (list (abbreviate-file-name dir)) project--list))))
            (processed-name (cond
                             ((and name (stringp name))
                              name)
-                            ((and projectp buf-name)
+                            ((and (beframe--is-project-p dir) buf-name)
                              (file-name-nondirectory (directory-file-name dir)))
                             ((and (not (minibufferp)) file-name)
                              (format "%s %s" buf-name dir))
@@ -970,15 +942,24 @@ See `beframe-rename-frame'."
                              dir))))
       (beframe--generate-unique-frame-name processed-name))))
 
+(defvar beframe-rename-frame-history nil
+  "Minibuffer history for `beframe-rename-frame-prompt'.")
+
+(defun beframe-rename-frame-prompt (frame)
+  "Prompt for `beframe-rename-frame' given FRAME."
+  (read-string
+   (format "Rename the frame now called `%s' to: " frame)
+   nil 'beframe-rename-frame-history frame))
+
 ;;;###autoload
 (defun beframe-rename-frame (frame &optional name)
-  "Rename FRAME per `beframe-rename-function'.
+  "Rename the FRAME.
 
 When called interactively, prompt for FRAME.  Else accept FRAME
 if it is an object that satisfies `framep'.
 
-With optional NAME as a string, use it to name the given FRAME.
-When called interactively, prompt for NAME when a prefix argument
+With optional NAME as a string, use it as a basis to name the given
+FRAME.  When called interactively, prompt for NAME if a prefix argument
 is given.
 
 With no NAME argument try to infer a name based on the following:
@@ -991,33 +972,27 @@ With no NAME argument try to infer a name based on the following:
 
 - Else use the `default-directory'.
 
-Remember that this function doubles as an example for
-`beframe-rename-function': copy it and modify it accordingly
-while also reviewing `beframe-infer-frame-name'."
+Rename the FRAME scratch buffer accordingly.  This buffer is created
+when FRAME is first set up if `beframe-create-frame-scratch-buffer' is
+set to a non-nil value.
+
+This is the reference `beframe-rename-function'."
   (interactive
-   (let ((select-frame (beframe--frame-prompt :force-even-if-one)))
+   (let ((selected-frame (beframe--frame-prompt :no-errror-even-if-single)))
      (list
-      (beframe--frame-object select-frame)
+      (beframe--frame-object selected-frame)
       (when current-prefix-arg
-        (read-string
-         (format "Rename the frame now called `%s' to: "
-                 select-frame)
-         nil 'beframe--rename-frame-history select-frame)))))
-  ;; (when name
-  ;;   (beframe--rename-scratch-buffer frame name))
-  (modify-frame-parameters
-   frame
-   (list (cons 'name (beframe-infer-frame-name frame name)))))
+        (beframe-rename-frame-prompt selected-frame)))))
+  (let ((inferred-name (beframe-infer-frame-name frame name)))
+    (beframe--rename-scratch-buffer frame inferred-name)
+    (modify-frame-parameters frame (list (cons 'name inferred-name)))))
 
 ;;;###autoload
 (defun beframe-rename-current-frame ()
   "Convenience wrapper of `beframe-rename-frame' to rename the current frame."
   (declare (interactive-only t))
   (interactive)
-  (let ((frame (selected-frame)))
-    (modify-frame-parameters
-     frame
-     (list (cons 'name (beframe-infer-frame-name frame nil))))))
+  (beframe-rename-frame (selected-frame) nil))
 
 (defun beframe-maybe-rename-frame (frame &optional name)
   "Helper function to determine if `beframe-rename-function' is called.
@@ -1033,56 +1008,47 @@ FRAME and optional NAME arguments are passed to the
       (set-frame-parameter frame 'xref--history history)
       history)))
 
+;; NOTE 2026-09-17: I am not calling this "-functions" to not mistake
+;; it for an abnormal hook.
+(defvar beframe-setup-frame-function-list
+  '(beframe-maybe-rename-frame
+    beframe-create-scratch-buffer
+    beframe-create-xref-history
+    beframe-do-not-assume-last-selected-buffer)
+  "Functions called by `beframe-setup-frame'.")
+
 (defun beframe-setup-frame (frame)
   "Rename FRAME and create scratch buffer for it, if appropriate.
-Call the functions `beframe-frame-predicate',
-`beframe-do-not-assume-last-selected-buffer',
-`beframe-maybe-rename-frame', `beframe-create-scratch-buffer' in
-this order."
-  (dolist (fn '(beframe-frame-predicate
-                beframe-do-not-assume-last-selected-buffer
-                beframe-maybe-rename-frame
-                beframe-create-scratch-buffer
-                beframe-create-xref-history))
+Call the `beframe-setup-frame-function-list'."
+  (dolist (fn beframe-setup-frame-function-list)
     (funcall fn frame)))
 
-(defun beframe--frame-buffer-p (buf &optional frame)
-  "Return non-nil if BUF belongs to the current frame.
-Use optional FRAME to test if BUF belongs to it."
-  (memq buf (beframe-buffer-list frame)))
+(make-obsolete 'beframe-frame-predicate nil "1.6.0")
 
-(define-obsolete-function-alias
-  'beframe--frame-predicate
-  'beframe-frame-predicate
-  "0.4.0")
+(defun beframe-do-not-assume-last-selected-buffer (frame)
+  "Unassume the buffer of the most recently used window from the new FRAME."
+  (when-let* ((buffers (list (window-buffer (get-mru-window t))))
+              (_ (mapc #'buffer-live-p buffers)))
+    (beframe--modify-buffer-list frame :unassume buffers :no-message)))
 
-(defun beframe-frame-predicate (&optional frame)
-  "Set FRAME `buffer-predicate' parameter.
-If FRAME is nil, use the current frame."
-  (set-frame-parameter frame 'buffer-predicate #'beframe--frame-buffer-p))
-
-(defun beframe-do-not-assume-last-selected-buffer (&rest _)
-  "Unassume the buffer of the most recently used window from the new frame."
-  (beframe--modify-buffer-list :unassume (list (window-buffer (get-mru-window))) :no-message))
-
-(defun beframe--with-other-frame (&rest app)
-  "Apply APP with `other-frame-prefix'.
+(defun beframe--with-other-frame (&rest args)
+  "Apply ARGS after `other-frame-prefix'.
 Use this as :around advice to commands that must make a new
 frame.  See `beframe-functions-in-frames'."
   (cl-letf (((symbol-function 'message) #'always)
             (inhibit-message t))
     (call-interactively #'other-frame-prefix))
-  (apply app))
+  (apply args))
 
 (defun beframe--functions-in-frames (&optional disable)
   "Install advice for `beframe-functions-in-frames'.
 With optional DISABLE remove the advice."
-  (dolist (cmd beframe-functions-in-frames)
+  (dolist (fn beframe-functions-in-frames)
     (cond
      (disable
-      (advice-remove cmd #'beframe--with-other-frame))
+      (advice-remove fn #'beframe--with-other-frame))
      (beframe-mode
-      (advice-add cmd :around #'beframe--with-other-frame)))))
+      (advice-add fn :around #'beframe--with-other-frame)))))
 
 (defun beframe-buffer-sort-visibility (buffers)
   "Group the given BUFFERS by visibility and sort them accordingly.

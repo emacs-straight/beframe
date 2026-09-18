@@ -43,11 +43,11 @@ options for the Emacs package called ‘beframe’ (or ‘beframe.el’), and
 provides every other piece of information pertinent to it.
 
    The documentation furnished herein corresponds to stable version
-1.5.0, released on 2026-02-04.  Any reference to a newer feature which
+1.6.0, released on 2026-09-17.  Any reference to a newer feature which
 does not yet form part of the latest tagged commit, is explicitly marked
 as such.
 
-   Current development target is 1.6.0-dev.
+   Current development target is 1.7.0-dev.
 
    • Package name (GNU ELPA): ‘beframe’
    • Official manual: <https://protesilaos.com/emacs/beframe>
@@ -254,32 +254,22 @@ File: beframe.info,  Node: Killing buffers,  Next: Features of beframe-mode,  Pr
 3 Killing buffers
 *****************
 
-#+vindex; beframe-kill-buffers-no-confirm The user option
-‘beframe-kill-buffers-no-confirm’ controls whether the commands
-‘beframe-kill-frame-buffers’ and
+The user option ‘beframe-kill-buffers-no-confirm’ controls whether the
+commands ‘beframe-kill-frame-buffers’ and
 ‘beframe-kill-frame-buffers-matching-regexp’ prompt for confirmation
 before carrying out their action.  By default, a confirmation is
 requested, while a menu with the buffers to be killed is on display.
 When ‘beframe-kill-buffers-no-confirm’ is set to a non-‘nil’ value,
 buffers are deleted outright and no menu is ever displayed.
 
-   [ The buffers to be deleted are displayed in a menu as part of
-1.6.0-dev.  ]
-
    The command ‘beframe-kill-frame-buffers’ prompts for a frame whose
 buffers it will kill in accordance with the user option
 ‘beframe-kill-buffers-no-confirm’.
-
-   [ The command ‘beframe-kill-frame-buffers’ is part of 1.6.0-dev.  ]
 
    The ‘beframe-kill-frame-buffers-matching-regexp’ command kills the
 buffers of a frame that match the given regular expression.  It prompts
 for the frame and then for the regular expression.  It then behaves in
 accordance with the user option ‘beframe-kill-buffers-no-confirm’.
-
-   [ The command ‘beframe-kill-frame-buffers-matching-regexp’ is revised
-as part of 1.6.0-dev to limit its effect to a given frame, which is now
-also prompts for.  ]
 
 
 File: beframe.info,  Node: Features of beframe-mode,  Next: The Beframe keymap or transient user interface,  Prev: Killing buffers,  Up: Top
@@ -297,8 +287,7 @@ The ‘beframe-mode’ does the following:
      ‘buffer-predicate’ parameter beframes buffers.
 
    • On Emacs version 31 on higher, it makes the ‘undelete-frame’
-     command also restore the buffer list of the given frame.  [ This is
-     part of 1.6.0-dev.  ]
+     command also restore the buffer list of the given frame.
 
    • Renames newly created frames so that they have a potentially more
      meaningful title.  The user option ‘beframe-rename-function’
@@ -564,8 +553,8 @@ Contributions to code or the manual
      Grabo, Stefan Monnier, Tony Zorman, Vedang Manerikar.
 
 Ideas and/or user feedback
-     Alexandre Rousseau, Derek Passen, Karan Ahlawat, Karthik
-     Chikmagalur, Valentino, duli.
+     Alexandre Rousseau, Derek Passen, Hanwen Guo, Karan Ahlawat,
+     Karthik Chikmagalur, Valentino, duli.
 
 
 File: beframe.info,  Node: GNU Free Documentation License,  Next: Indices,  Prev: Acknowledgements,  Up: Top
@@ -1082,8 +1071,8 @@ File: beframe.info,  Node: Function index,  Next: Variable index,  Up: Indices
 * beframe-buffer-menu:                   Overview.             (line 22)
 * beframe-buffer-names:                  Beframed buffers as a Consult buffer source.
                                                                (line 36)
-* beframe-kill-frame-buffers:            Killing buffers.      (line 18)
-* beframe-kill-frame-buffers-matching-regexp: Killing buffers. (line 24)
+* beframe-kill-frame-buffers:            Killing buffers.      (line 14)
+* beframe-kill-frame-buffers-matching-regexp: Killing buffers. (line 18)
 * beframe-mode:                          Overview.             (line 15)
 * beframe-switch-buffer:                 Overview.             (line 11)
 * beframe-transient:                     The Beframe keymap or transient user interface.
@@ -1107,14 +1096,15 @@ File: beframe.info,  Node: Variable index,  Next: Concept index,  Prev: Function
 * beframe-create-frame-scratch-buffer:   Overview.             (line 44)
 * beframe-face-prompt-prefix:            Overview.             (line 15)
 * beframe-functions-in-frames:           Features of beframe-mode.
-                                                               (line 24)
+                                                               (line 23)
 * beframe-global-buffers:                Overview.             (line 34)
+* beframe-kill-buffers-no-confirm:       Killing buffers.      (line  6)
 * beframe-kill-frame-scratch-buffer:     Overview.             (line 52)
 * beframe-prefix-map:                    The Beframe keymap or transient user interface.
                                                                (line  6)
 * beframe-prompt-prefix:                 Overview.             (line 15)
 * beframe-rename-function:               Features of beframe-mode.
-                                                               (line 19)
+                                                               (line 18)
 
 
 File: beframe.info,  Node: Concept index,  Prev: Variable index,  Up: Indices
@@ -1137,22 +1127,22 @@ Node: Assuming and unassuming buffers6348
 Node: Assuming buffers6896
 Node: Unassuming buffers8564
 Node: Killing buffers9880
-Node: Features of beframe-mode11340
-Node: The Beframe keymap or transient user interface13272
-Node: Installation14437
-Node: GNU ELPA package14660
-Node: Manual installation15220
-Node: Sample configuration15991
-Node: Integration with Consult16690
-Node: Beframed buffers as a Consult buffer source17365
-Node: Beframed buffers as the complete Consult buffer list19211
-Node: Integration with Ibuffer20478
-Node: Acknowledgements21691
-Node: GNU Free Documentation License22254
-Node: Indices47394
-Node: Function index47570
-Node: Variable index49513
-Node: Concept index50487
+Node: Features of beframe-mode10970
+Node: The Beframe keymap or transient user interface12864
+Node: Installation14029
+Node: GNU ELPA package14252
+Node: Manual installation14812
+Node: Sample configuration15583
+Node: Integration with Consult16282
+Node: Beframed buffers as a Consult buffer source16957
+Node: Beframed buffers as the complete Consult buffer list18803
+Node: Integration with Ibuffer20070
+Node: Acknowledgements21283
+Node: GNU Free Documentation License21858
+Node: Indices46998
+Node: Function index47174
+Node: Variable index49117
+Node: Concept index50164
 
 End Tag Table
 
