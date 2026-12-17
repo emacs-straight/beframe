@@ -1,2 +1,2 @@
 ;; Generated package description from beframe.el  -*- mode: lisp-data; no-byte-compile: t; lexical-binding:t -*-
-(define-package "beframe" "1.6.0.0.20261016.1" "Isolate buffers per frame" '((emacs "28.1")) :commit "212eb3c09dc396f3ff38011b97b549ce37251ee3" :authors '(("Protesilaos" . "info@protesilaos.com")) :maintainer '("Protesilaos" . "info@protesilaos.com") :url "https://github.com/protesilaos/beframe")
+(define-package "beframe" "1.6.1.0.20261216.0" "Isolate buffers per frame" '((emacs "28.1")) :commit "d8b55047377b8ee1787fbcac90091aa11b7ae4ff" :authors '(("Protesilaos" . "info@protesilaos.com")) :maintainer '("Protesilaos" . "info@protesilaos.com") :url "https://github.com/protesilaos/beframe")
